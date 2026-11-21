@@ -20,7 +20,7 @@
                 <a-form-item label="创建时间" :labelCol="labelCol" :wrapperCol="wrapperCol">
                   <a-range-picker
                     style="width: 100%"
-                    v-model="queryParam.createTimeRange"
+                    v-model="createTimeRange"
                     format="YYYY-MM-DD"
                     :placeholder="['开始时间', '结束时间']"
                     @change="onDateChange"
@@ -74,11 +74,21 @@
           :scroll="scroll"
           :loading="loading"
           @change="handleTableChange">
-          <!-- 字符串超长截取省略号显示-->
-          <span slot="content" slot-scope="text, record">
-              <j-ellipsis :value="text" :length="40"/>
-            </span>
+          <span slot="content" slot-scope="text">
+            <a v-if="text" @click="showContentDetail(text)" :title="text">
+              {{ shortContent(text) }}
+            </a>
+            <span v-else>-</span>
+          </span>
         </a-table>
+        <a-modal
+          title="操作详情"
+          :visible="contentDetailVisible"
+          :footer="null"
+          :width="720"
+          @cancel="contentDetailVisible = false">
+          <pre style="white-space: pre-wrap; word-break: break-all; margin: 0; max-height: 60vh; overflow: auto;">{{ contentDetailText }}</pre>
+        </a-modal>
         <!-- table区域-end -->
       </a-card>
     </a-col>
@@ -87,21 +97,19 @@
 <!-- f r o m 7 5  2 7 1  8 9 2 0 -->
 <script>
   import { JeecgListMixin } from '@/mixins/JeecgListMixin'
-  import JEllipsis from '@/components/jeecg/JEllipsis'
 
   export default {
     name: "LogList",
     mixins:[JeecgListMixin],
-    components: {
-      JEllipsis
-    },
     data () {
       return {
-        // 查询条件
+        // 查询条件（日期区间单独绑定，避免 search JSON 带 [] 被 Tomcat 400）
+        createTimeRange: [],
+        contentDetailVisible: false,
+        contentDetailText: '',
         queryParam: {
           operation:'',
           content:'',
-          createTimeRange:[],
           userInfo: '',
           clientIp:'',
           status:''
@@ -155,6 +163,16 @@
       }
     },
     methods: {
+      shortContent (text) {
+        if (!text) {
+          return ''
+        }
+        return text.length > 60 ? (text.substring(0, 60) + '...') : text
+      },
+      showContentDetail (text) {
+        this.contentDetailText = text || ''
+        this.contentDetailVisible = true
+      },
       // 日志类型
       callback(key){
         // 动态添加操作类型列
@@ -172,9 +190,20 @@
         that.loadData();
       },
       onDateChange: function (value, dateString) {
-        console.log(dateString[0],dateString[1]);
+        this.createTimeRange = value || []
         this.queryParam.beginTime=dateString[0];
         this.queryParam.endTime=dateString[1];
+      },
+      searchReset () {
+        this.createTimeRange = []
+        this.queryParam = {
+          operation: '',
+          content: '',
+          userInfo: '',
+          clientIp: '',
+          status: ''
+        }
+        this.loadData(1)
       },
       onDateOk(value) {
         console.log(value);

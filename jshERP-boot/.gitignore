@@ -5,3 +5,5 @@ target
 .project
 .settings
 .vscode
+.bash_profilesource
+dist/jshERP-bin.zip

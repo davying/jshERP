@@ -266,7 +266,10 @@ public class SampleManagementLogComponent implements ICommonQuery {
                             "XS库存不足，无法出样！");
                 }
             }
-            sm.setNumbers(new BigDecimal(sm.getNumbers()).subtract(new BigDecimal(log.getNumbers())).intValue());
+            // numbers 可能为空（前端未传 / 库存历史空值），按 0 处理避免 NPE
+            int stockNumbers = sm.getNumbers() == null ? 0 : sm.getNumbers();
+            int outNumbers = log.getNumbers() == null ? 0 : log.getNumbers();
+            sm.setNumbers(stockNumbers - outNumbers);
         } else {
             // 编辑（反哺在扣除）
             SampleManagementLog oldLog = sampleManagementLogService.getById(log.getId());

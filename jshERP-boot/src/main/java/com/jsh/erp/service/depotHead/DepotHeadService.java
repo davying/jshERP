@@ -3,6 +3,7 @@ package com.jsh.erp.service.depotHead;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.date.DateUtil;
 import cn.hutool.core.util.StrUtil;
+import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.google.common.collect.Lists;
@@ -436,7 +437,8 @@ public class DepotHeadService {
         sb.append(BusinessConstants.LOG_OPERATION_TYPE_DELETE);
         List<DepotHead> dhList = getDepotHeadListByIds(ids);
         for (DepotHead depotHead : dhList) {
-            sb.append("[").append(depotHead.getNumber()).append("]");
+            sb.append("[").append(depotHead.getNumber())
+                    .append(" ").append(billStatusName(depotHead.getStatus())).append("]");
             //只有未审核的单据才能被删除
             if ("0".equals(depotHead.getStatus())) {
                 User userInfo = userService.getCurrentUser();
@@ -532,8 +534,20 @@ public class DepotHeadService {
                         String.format(ExceptionConstants.DEPOT_HEAD_UN_AUDIT_DELETE_FAILED_MSG));
             }
         }
-        logService.insertLog("单据", sb.toString(),
-                ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+        String module = "单据";
+        if (dhList != null && !dhList.isEmpty()) {
+            boolean allSaleOrder = true;
+            for (DepotHead head : dhList) {
+                if (!BusinessConstants.SUB_TYPE_SALES_ORDER.equals(head.getSubType())) {
+                    allSaleOrder = false;
+                    break;
+                }
+            }
+            if (allSaleOrder) {
+                module = "销售订单";
+            }
+        }
+        logService.insertLog(module, sb.toString(), currentRequest());
         return 1;
     }
 
@@ -593,41 +607,28 @@ public class DepotHeadService {
     @Transactional(value = "transactionManager", rollbackFor = Exception.class)
     public int batchSetStatus(String status, String depotHeadIDs) throws Exception {
         int result = 0;
-//        List<Long> dhIds = new ArrayList<>();
         List<Long> ids = StringUtil.strToLongList(depotHeadIDs);
-//        for (Long id : ids) {
-//            DepotHead depotHead = getDepotHead(id);
-//            if ("0".equals(status)) {
-//                if ("1".equals(depotHead.getStatus())) {
-//                    dhIds.add(id);
-//                } else {
-//                    throw new BusinessRunTimeException(ExceptionConstants.DEPOT_HEAD_AUDIT_TO_UN_AUDIT_FAILED_CODE,
-//                            String.format(ExceptionConstants.DEPOT_HEAD_AUDIT_TO_UN_AUDIT_FAILED_MSG));
-//                }
-//            } else if ("1".equals(status)) {
-//                if ("0".equals(depotHead.getStatus())) {
-//                    dhIds.add(id);
-//                } else {
-//                    throw new BusinessRunTimeException(ExceptionConstants.DEPOT_HEAD_UN_AUDIT_TO_AUDIT_FAILED_CODE,
-//                            String.format(ExceptionConstants.DEPOT_HEAD_UN_AUDIT_TO_AUDIT_FAILED_MSG));
-//                }
-//            }
-//        }
+        List<DepotHead> beforeList = ids.isEmpty() ? Collections.emptyList() : getDepotHeadListByIds(depotHeadIDs);
         if (ids.size() > 0) {
             DepotHead depotHead = new DepotHead();
             depotHead.setStatus(status);
             DepotHeadExample example = new DepotHeadExample();
             example.createCriteria().andIdIn(ids);
             result = depotHeadMapper.updateByExampleSelective(depotHead, example);
-//            //更新当前库存
-//            if (systemConfigService.getForceApprovalFlag()) {
-//                for (Long dhId : dhIds) {
-//                    List<DepotItem> list = depotItemService.getListByHeaderId(dhId);
-//                    for (DepotItem depotItem : list) {
-//                        depotItemService.updateCurrentStock(depotItem);
-//                    }
-//                }
-//            }
+            if (result > 0 && beforeList != null && !beforeList.isEmpty()) {
+                StringBuilder sb = new StringBuilder("状态变更");
+                boolean allSaleOrder = true;
+                for (DepotHead head : beforeList) {
+                    if (!BusinessConstants.SUB_TYPE_SALES_ORDER.equals(head.getSubType())) {
+                        allSaleOrder = false;
+                    }
+                    sb.append("[").append(head.getNumber()).append(" ")
+                            .append(billStatusName(head.getStatus())).append("→")
+                            .append(billStatusName(status)).append("]");
+                }
+                String module = allSaleOrder ? "销售订单" : "单据";
+                logService.insertLog(module, sb.toString(), currentRequest());
+            }
         }
         return result;
     }
@@ -1006,9 +1007,7 @@ public class DepotHeadService {
             /**入库和出库处理单据子表信息*/
             depotItemService.saveDetials(rows, headId, "add", request);
         }
-        logService.insertLog("单据",
-                new StringBuffer(BusinessConstants.LOG_OPERATION_TYPE_ADD).append(depotHead.getNumber()).toString(),
-                ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+        logService.insertLog(billLogModule(depotHead), buildAddBillLogContent(depotHead, rows), request);
     }
 
     /**
@@ -1028,13 +1027,19 @@ public class DepotHeadService {
             throw new BusinessRunTimeException(ExceptionConstants.DEPOT_HEAD_BILL_NUMBER_EXIST_CODE,
                     String.format(ExceptionConstants.DEPOT_HEAD_BILL_NUMBER_EXIST_MSG));
         }
+        DepotHead oldHead = getDepotHead(depotHead.getId());
         //校验单据状态，如何不是未审核则提示
-        if (!"0".equals(getDepotHead(depotHead.getId()).getStatus())) {
+        if (!"0".equals(oldHead.getStatus())) {
             throw new BusinessRunTimeException(ExceptionConstants.DEPOT_HEAD_BILL_CANNOT_EDIT_CODE,
                     String.format(ExceptionConstants.DEPOT_HEAD_BILL_CANNOT_EDIT_MSG));
         }
+        List<DepotItemVo4WithInfoEx> oldDetails = null;
+        if (BusinessConstants.SUB_TYPE_SALES_ORDER.equals(oldHead.getSubType())
+                || BusinessConstants.SUB_TYPE_SALES_ORDER.equals(depotHead.getSubType())) {
+            oldDetails = depotItemService.getDetailList(depotHead.getId());
+        }
         //获取之前的金额数据
-        BigDecimal preTotalPrice = getDepotHead(depotHead.getId()).getTotalPrice().abs();
+        BigDecimal preTotalPrice = oldHead.getTotalPrice() == null ? BigDecimal.ZERO : oldHead.getTotalPrice().abs();
         String subType = depotHead.getSubType();
         //结算账户校验
         if ("采购".equals(subType) || "采购退货".equals(subType) || "销售".equals(subType) || "销售退货".equals(subType)) {
@@ -1101,9 +1106,265 @@ public class DepotHeadService {
         }
         /**入库和出库处理单据子表信息*/
         depotItemService.saveDetials(rows, depotHead.getId(), "update", request);
-        logService.insertLog("单据",
-                new StringBuffer(BusinessConstants.LOG_OPERATION_TYPE_EDIT).append(depotHead.getNumber()).toString(),
-                ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest());
+        logService.insertLog(billLogModule(depotHead), buildEditBillLogContent(oldHead, depotHead, oldDetails, rows), request);
+    }
+
+    private static final int LOG_CONTENT_MAX = 4800;
+
+    private HttpServletRequest currentRequest() {
+        return ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest();
+    }
+
+    private String billLogModule(DepotHead head) {
+        if (head != null && BusinessConstants.SUB_TYPE_SALES_ORDER.equals(head.getSubType())) {
+            return "销售订单";
+        }
+        return "单据";
+    }
+
+    private String billStatusName(String status) {
+        if ("0".equals(status)) {
+            return "暂存";
+        }
+        if ("1".equals(status)) {
+            return "财务已归档";
+        }
+        if ("9".equals(status)) {
+            return "业务员已提交";
+        }
+        if ("4".equals(status)) {
+            return "仓库已提交";
+        }
+        if ("2".equals(status)) {
+            return "完成";
+        }
+        if ("3".equals(status)) {
+            return "部分完成";
+        }
+        return status == null ? "" : status;
+    }
+
+    private int billFileCount(String fileName) {
+        if (StringUtil.isEmpty(fileName)) {
+            return 0;
+        }
+        return fileName.split(",").length;
+    }
+
+    private String moneyText(BigDecimal money) {
+        return money == null ? "0" : money.stripTrailingZeros().toPlainString();
+    }
+
+    private boolean moneyChanged(BigDecimal left, BigDecimal right) {
+        BigDecimal a = left == null ? BigDecimal.ZERO : left;
+        BigDecimal b = right == null ? BigDecimal.ZERO : right;
+        return a.compareTo(b) != 0;
+    }
+
+    private String textOrEmpty(String value) {
+        return value == null ? "" : value.trim();
+    }
+
+    private String truncateLogContent(String content) {
+        if (content == null) {
+            return "";
+        }
+        if (content.length() <= LOG_CONTENT_MAX) {
+            return content;
+        }
+        String suffix = "…(已截断)";
+        int keep = LOG_CONTENT_MAX - suffix.length();
+        if (keep < 0) {
+            keep = 0;
+        }
+        return content.substring(0, keep) + suffix;
+    }
+
+    private Map<String, JSONObject> parseSaleOrderRowMap(String rows) {
+        Map<String, JSONObject> map = new LinkedHashMap<>();
+        if (StringUtil.isEmpty(rows)) {
+            return map;
+        }
+        try {
+            JSONArray arr = JSONArray.parseArray(rows);
+            if (arr == null) {
+                return map;
+            }
+            for (int i = 0; i < arr.size(); i++) {
+                JSONObject row = JSONObject.parseObject(arr.getString(i));
+                if (row == null) {
+                    continue;
+                }
+                String barCode = row.getString("barCode");
+                if (StringUtil.isEmpty(barCode)) {
+                    continue;
+                }
+                map.put(barCode, row);
+            }
+        } catch (Exception e) {
+            logger.warn("解析销售订单明细失败，跳过明细日志", e);
+        }
+        return map;
+    }
+
+    private Map<String, JSONObject> toOldSaleOrderRowMap(List<DepotItemVo4WithInfoEx> oldList) {
+        Map<String, JSONObject> map = new LinkedHashMap<>();
+        if (oldList == null) {
+            return map;
+        }
+        for (DepotItemVo4WithInfoEx item : oldList) {
+            if (item == null || StringUtil.isEmpty(item.getBarCode())) {
+                continue;
+            }
+            JSONObject row = new JSONObject();
+            row.put("barCode", item.getBarCode());
+            row.put("operNumber", item.getOperNumber());
+            row.put("unitPrice", item.getUnitPrice());
+            row.put("allPrice", item.getAllPrice());
+            row.put("taxLastMoney", item.getTaxLastMoney());
+            row.put("remark", item.getRemark());
+            map.put(item.getBarCode(), row);
+        }
+        return map;
+    }
+
+    private String buildSaleOrderDetailSummary(String rows) {
+        Map<String, JSONObject> newMap = parseSaleOrderRowMap(rows);
+        if (newMap.isEmpty()) {
+            return " 明细:0行";
+        }
+        StringBuilder sb = new StringBuilder(" 明细:").append(newMap.size()).append("行");
+        int i = 0;
+        for (Map.Entry<String, JSONObject> entry : newMap.entrySet()) {
+            if (i >= 5) {
+                sb.append(" …");
+                break;
+            }
+            JSONObject row = entry.getValue();
+            sb.append(" [").append(entry.getKey())
+                    .append(" 数量").append(moneyText(row.getBigDecimal("operNumber")));
+            BigDecimal lineMoney = row.getBigDecimal("taxLastMoney");
+            if (lineMoney == null) {
+                lineMoney = row.getBigDecimal("allPrice");
+            }
+            if (lineMoney != null) {
+                sb.append(" 金额").append(moneyText(lineMoney));
+            }
+            sb.append("]");
+            i++;
+        }
+        return sb.toString();
+    }
+
+    private String buildSaleOrderDetailDiff(List<DepotItemVo4WithInfoEx> oldList, String rows) {
+        Map<String, JSONObject> oldMap = toOldSaleOrderRowMap(oldList);
+        Map<String, JSONObject> newMap = parseSaleOrderRowMap(rows);
+        if (oldMap.isEmpty() && newMap.isEmpty()) {
+            return "";
+        }
+        List<String> changes = new ArrayList<>();
+        for (Map.Entry<String, JSONObject> entry : newMap.entrySet()) {
+            String barCode = entry.getKey();
+            JSONObject neu = entry.getValue();
+            JSONObject old = oldMap.get(barCode);
+            if (old == null) {
+                StringBuilder add = new StringBuilder("增[").append(barCode)
+                        .append(" 数量").append(moneyText(neu.getBigDecimal("operNumber")));
+                BigDecimal lineMoney = neu.getBigDecimal("taxLastMoney");
+                if (lineMoney == null) {
+                    lineMoney = neu.getBigDecimal("allPrice");
+                }
+                if (lineMoney != null) {
+                    add.append(" 金额").append(moneyText(lineMoney));
+                }
+                add.append("]");
+                changes.add(add.toString());
+                continue;
+            }
+            StringBuilder edit = new StringBuilder();
+            if (moneyChanged(old.getBigDecimal("operNumber"), neu.getBigDecimal("operNumber"))) {
+                edit.append(" 数量").append(moneyText(old.getBigDecimal("operNumber")))
+                        .append("→").append(moneyText(neu.getBigDecimal("operNumber")));
+            }
+            if (moneyChanged(old.getBigDecimal("unitPrice"), neu.getBigDecimal("unitPrice"))) {
+                edit.append(" 单价").append(moneyText(old.getBigDecimal("unitPrice")))
+                        .append("→").append(moneyText(neu.getBigDecimal("unitPrice")));
+            }
+            BigDecimal oldMoney = old.getBigDecimal("taxLastMoney");
+            if (oldMoney == null) {
+                oldMoney = old.getBigDecimal("allPrice");
+            }
+            BigDecimal newMoney = neu.getBigDecimal("taxLastMoney");
+            if (newMoney == null) {
+                newMoney = neu.getBigDecimal("allPrice");
+            }
+            if (moneyChanged(oldMoney, newMoney)) {
+                edit.append(" 金额").append(moneyText(oldMoney)).append("→").append(moneyText(newMoney));
+            }
+            String oldRemark = textOrEmpty(old.getString("remark"));
+            String newRemark = textOrEmpty(neu.getString("remark"));
+            if (!oldRemark.equals(newRemark)) {
+                edit.append(" 备注变更");
+            }
+            if (edit.length() > 0) {
+                changes.add("改[" + barCode + edit + "]");
+            }
+        }
+        for (Map.Entry<String, JSONObject> entry : oldMap.entrySet()) {
+            if (newMap.containsKey(entry.getKey())) {
+                continue;
+            }
+            JSONObject old = entry.getValue();
+            changes.add("删[" + entry.getKey()
+                    + " 数量" + moneyText(old.getBigDecimal("operNumber")) + "]");
+        }
+        if (changes.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(" |");
+        for (String change : changes) {
+            sb.append(" ").append(change);
+        }
+        return sb.toString();
+    }
+
+    private String buildAddBillLogContent(DepotHead head, String rows) {
+        StringBuilder sb = new StringBuilder(BusinessConstants.LOG_OPERATION_TYPE_ADD)
+                .append(head.getNumber());
+        if (BusinessConstants.SUB_TYPE_SALES_ORDER.equals(head.getSubType())) {
+            sb.append(" 金额:").append(moneyText(head.getDiscountLastMoney()))
+                    .append(" 附件:").append(billFileCount(head.getFileName()));
+            sb.append(buildSaleOrderDetailSummary(rows));
+        }
+        return truncateLogContent(sb.toString());
+    }
+
+    private String buildEditBillLogContent(DepotHead oldHead, DepotHead newHead,
+                                           List<DepotItemVo4WithInfoEx> oldDetails, String rows) {
+        StringBuilder sb = new StringBuilder(BusinessConstants.LOG_OPERATION_TYPE_EDIT)
+                .append(newHead.getNumber());
+        boolean saleOrder = BusinessConstants.SUB_TYPE_SALES_ORDER.equals(newHead.getSubType())
+                || (oldHead != null && BusinessConstants.SUB_TYPE_SALES_ORDER.equals(oldHead.getSubType()));
+        if (saleOrder) {
+            if (moneyChanged(oldHead.getDiscountLastMoney(), newHead.getDiscountLastMoney())) {
+                sb.append(" 金额:").append(moneyText(oldHead.getDiscountLastMoney()))
+                        .append("→").append(moneyText(newHead.getDiscountLastMoney()));
+            }
+            if (moneyChanged(oldHead.getTotalPrice(), newHead.getTotalPrice())) {
+                sb.append(" 合计:").append(moneyText(oldHead.getTotalPrice()))
+                        .append("→").append(moneyText(newHead.getTotalPrice()));
+            }
+            String oldFile = oldHead.getFileName() == null ? "" : oldHead.getFileName();
+            String newFile = newHead.getFileName() == null ? "" : newHead.getFileName();
+            if (!oldFile.equals(newFile)) {
+                sb.append(" 附件:").append(billFileCount(oldFile)).append("→").append(billFileCount(newFile));
+            }
+            String detailDiff = buildSaleOrderDetailDiff(oldDetails, rows);
+            if (StringUtil.isNotEmpty(detailDiff)) {
+                sb.append(detailDiff);
+            }
+        }
+        return truncateLogContent(sb.toString());
     }
 
     /**

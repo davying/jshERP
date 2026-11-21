@@ -129,7 +129,12 @@ export const JeecgListMixin = {
         sqp['superQueryMatchType'] = this.superQueryMatchType
       }
       let searchObj = {}
-      searchObj.search = JSON.stringify(this.queryParam);
+      // createTimeRange 只给日期控件用；axios 不会编码 []，Tomcat 对未编码中括号直接 400
+      let queryForSearch = Object.assign({}, this.queryParam)
+      if (Object.prototype.hasOwnProperty.call(queryForSearch, 'createTimeRange')) {
+        delete queryForSearch.createTimeRange
+      }
+      searchObj.search = JSON.stringify(queryForSearch);
       var param = Object.assign(sqp, searchObj, this.isorter ,this.filters);
       param.field = this.getQueryField();
       param.currentPage = this.ipagination.current;

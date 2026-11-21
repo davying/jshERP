@@ -4,6 +4,7 @@ import com.alibaba.fastjson.JSONObject;
 import com.jsh.erp.constants.BusinessConstants;
 import com.jsh.erp.datasource.entities.Log;
 import com.jsh.erp.datasource.entities.LogExample;
+import com.jsh.erp.datasource.entities.User;
 import com.jsh.erp.datasource.mappers.LogMapper;
 import com.jsh.erp.datasource.mappers.LogMapperEx;
 import com.jsh.erp.datasource.vo.LogVo4List;
@@ -162,6 +163,15 @@ public class LogService {
                     Byte status = 0;
                     log.setStatus(status);
                     log.setContent(content);
+                    // 与登录日志对齐：写入租户，避免租户账号只能看到登录、看不到业务操作日志
+                    try {
+                        User current = userService.getCurrentUser();
+                        if (current != null) {
+                            log.setTenantId(current.getTenantId());
+                        }
+                    } catch (Exception ignore) {
+                        // 取不到租户仍落日志，不阻断主流程
+                    }
                     logMapper.insertSelective(log);
                 }
             }
