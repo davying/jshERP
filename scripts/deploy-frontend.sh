@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
 # 前端一键打包并发布到生产机
-# 用法：
-#   export DEPLOY_SSH_PASS='你的密码'
-#   ./scripts/deploy-frontend.sh
-# 可选环境变量：
-#   DEPLOY_HOST / DEPLOY_PORT / DEPLOY_USER / DEPLOY_PAGE_DIR / SKIP_BUILD=1
+# 用法：./scripts/deploy-frontend.sh
+# 可选：SKIP_BUILD=1 ./scripts/deploy-frontend.sh
+# 可选环境变量：DEPLOY_HOST / DEPLOY_PORT / DEPLOY_USER / DEPLOY_PAGE_DIR / DEPLOY_SSH_PASS
 
 set -euo pipefail
 
@@ -12,7 +10,7 @@ ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 WEB_DIR="$ROOT_DIR/ysld-web-new"
 LOCAL_DIST="$WEB_DIR/dist"
 
-DEPLOY_HOST="${DEPLOY_HOST:-47.97.208.42}"
+DEPLOY_HOST="${DEPLOY_HOST:-121.41.100.77}"
 DEPLOY_PORT="${DEPLOY_PORT:-6022}"
 DEPLOY_USER="${DEPLOY_USER:-root}"
 DEPLOY_PAGE_DIR="${DEPLOY_PAGE_DIR:-/data/jsh/page}"
@@ -32,8 +30,14 @@ nvm use 14
 echo "==> node $(node -v) / npm $(npm -v)"
 
 if [[ -z "${DEPLOY_SSH_PASS:-}" ]]; then
-  echo "请先设置密码：export DEPLOY_SSH_PASS='xxx'"
-  exit 1
+  printf "请输入服务器密码: "
+  read -r -s DEPLOY_SSH_PASS
+  echo ""
+  if [[ -z "${DEPLOY_SSH_PASS}" ]]; then
+    echo "密码不能为空"
+    exit 1
+  fi
+  export DEPLOY_SSH_PASS
 fi
 
 if ! command -v expect >/dev/null 2>&1; then
