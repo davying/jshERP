@@ -218,8 +218,8 @@ public class DepotItemController {
      */
     @GetMapping(value = "/getDetailList1")
     @ApiOperation(value = "单据明细列表")
-    public BaseResponseInfo getDetailList1(@RequestParam("headerId") Long headerId,
-                                           @RequestParam("mpList") String mpList,
+    public BaseResponseInfo getDetailList1(@RequestParam(value = "headerId", required = false) Long headerId,
+                                           @RequestParam(value = "mpList", required = false) String mpList,
                                            @RequestParam(value = "linkType", required = false) String linkType,
                                            @RequestParam(value = "isReadOnly", required = false) String isReadOnly,
                                            HttpServletRequest request) throws Exception {
@@ -228,7 +228,7 @@ public class DepotItemController {
             JSONObject outer = new JSONObject();
             List<DepotHead> dataList = Lists.newArrayList();
             Long userId = userService.getUserId(request);
-            if (headerId != 0) {
+            if (headerId != null && headerId != 0) {
                 DepotHead dh = depotHeadNewService.getById(headerId);
                 dh.setCommodityNoStr(dh.getCommodityNo().concat("(").concat(dh.getCommodityName()).concat(")"));
                 dataList.add(dh);
@@ -256,8 +256,8 @@ public class DepotItemController {
      */
     @GetMapping(value = "/getDetailList")
     @ApiOperation(value = "单据明细列表")
-    public BaseResponseInfo getDetailList(@RequestParam("headerId") Long headerId,
-                                          @RequestParam("mpList") String mpList,
+    public BaseResponseInfo getDetailList(@RequestParam(value = "headerId", required = false) Long headerId,
+                                          @RequestParam(value = "mpList", required = false) String mpList,
                                           @RequestParam(value = "linkType", required = false) String linkType,
                                           @RequestParam(value = "isReadOnly", required = false) String isReadOnly,
                                           HttpServletRequest request) throws Exception {
@@ -266,11 +266,12 @@ public class DepotItemController {
             Long userId = userService.getUserId(request);
             String priceLimit = userService.getRoleTypeByUserId(userId).getPriceLimit();
             List<DepotItemVo4WithInfoEx> dataList = new ArrayList<>();
-            String billCategory = depotHeadService.getBillCategory(depotHeadService.getDepotHead(headerId).getSubType());
-            if (headerId != 0) {
+            String billCategory = null;
+            if (headerId != null && headerId != 0) {
+                billCategory = depotHeadService.getBillCategory(depotHeadService.getDepotHead(headerId).getSubType());
                 dataList = depotItemService.getDetailList(headerId);
             }
-            String[] mpArr = mpList.split(",");
+            String[] mpArr = (mpList == null ? "" : mpList).split(",");
             JSONObject outer = new JSONObject();
             outer.put("total", dataList.size());
             //存放数据json数组

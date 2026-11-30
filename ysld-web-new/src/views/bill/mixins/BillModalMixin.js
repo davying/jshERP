@@ -123,6 +123,12 @@ export const BillModalMixin = {
     },
     /** 查询某个tab的数据 */
     requestSubTableData(url, params, tab, success) {
+      // axios 会丢弃 undefined/null 的 query，后端原先要求 headerId 必填会直接 400
+      if (!params || params.headerId === undefined || params.headerId === null || params.headerId === '') {
+        tab.dataSource = []
+        tab.loading = false
+        return
+      }
       tab.loading = true
       getAction(url, params).then(res => {
         if(res && res.code === 200){

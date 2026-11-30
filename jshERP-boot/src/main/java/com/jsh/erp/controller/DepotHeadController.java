@@ -5,6 +5,13 @@ import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.date.DateUtil;
 import cn.hutool.core.util.StrUtil;
 import com.alibaba.excel.EasyExcel;
+import com.alibaba.excel.metadata.Head;
+import com.alibaba.excel.metadata.data.WriteCellData;
+import com.alibaba.excel.write.metadata.holder.WriteSheetHolder;
+import com.alibaba.excel.write.metadata.style.WriteCellStyle;
+import com.alibaba.excel.write.metadata.style.WriteFont;
+import com.alibaba.excel.write.style.HorizontalCellStyleStrategy;
+import com.alibaba.excel.write.style.column.AbstractColumnWidthStyleStrategy;
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -39,6 +46,13 @@ import com.jsh.erp.utils.*;
 import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.poi.ss.usermodel.BorderStyle;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.FillPatternType;
+import org.apache.poi.ss.usermodel.HorizontalAlignment;
+import org.apache.poi.ss.usermodel.IndexedColors;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.VerticalAlignment;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
@@ -981,6 +995,7 @@ public class DepotHeadController {
         }
         //会员
         String[] names = {
+                "序号",
                 "销售类型",
                 "销售订单",
                 "下单时间",
@@ -1056,27 +1071,28 @@ public class DepotHeadController {
         String title = "销售订单";
         List<List<String>> objects = new ArrayList<>();
         if (null != depots) {
+            int rowNo = 1;
             for (DepotHead s : depots) {
                 String[] objs = new String[71];
                 objs[0] = s.getSaleType();
                 objs[1] = s.getNumber();
-                objs[2] = DateUtil.format(s.getOperTime(), "yyyy-MM-dd");
+                objs[2] = formatExportDate(s.getOperTime());
                 objs[3] = s.getSalesMan();
                 objs[4] = s.getCustomer();
                 objs[5] = s.getColor();
-                objs[6] = StrUtil.isNotBlank(s.getCommodityName()) ? s.getCommodityName().concat("(").concat(s.getCommodityNo()).concat(")") : "";
-                objs[7] = s.getSize1() == null || s.getSize1() == 0 ? "" : StrUtil.toString(s.getSize1());
-                objs[8] = s.getSize2() == null || s.getSize2() == 0 ? "" : StrUtil.toString(s.getSize2());
-                objs[9] = s.getSize3() == null || s.getSize3() == 0 ? "" : StrUtil.toString(s.getSize3());
-                objs[10] = s.getSize4() == null || s.getSize4() == 0 ? "" : StrUtil.toString(s.getSize4());
-                objs[11] = s.getSize5() == null || s.getSize5() == 0 ? "" : StrUtil.toString(s.getSize5());
-                objs[12] = s.getSize6() == null || s.getSize6() == 0 ? "" : StrUtil.toString(s.getSize6());
-                objs[13] = s.getSize7() == null || s.getSize7() == 0 ? "" : StrUtil.toString(s.getSize7());
-                objs[14] = s.getSize8() == null || s.getSize8() == 0 ? "" : StrUtil.toString(s.getSize8());
-                objs[15] = s.getSize9() == null || s.getSize9() == 0 ? "" : StrUtil.toString(s.getSize9());
-                objs[16] = s.getSize10() == null || s.getSize10() == 0 ? "" : StrUtil.toString(s.getSize10());
-                objs[17] = s.getSize11() == null || s.getSize11() == 0 ? "" : StrUtil.toString(s.getSize11());
-                objs[18] = StrUtil.toString(s.getNumbers());
+                objs[6] = formatExportCommodity(s.getCommodityName(), s.getCommodityNo());
+                objs[7] = formatExportSize(s.getSize1());
+                objs[8] = formatExportSize(s.getSize2());
+                objs[9] = formatExportSize(s.getSize3());
+                objs[10] = formatExportSize(s.getSize4());
+                objs[11] = formatExportSize(s.getSize5());
+                objs[12] = formatExportSize(s.getSize6());
+                objs[13] = formatExportSize(s.getSize7());
+                objs[14] = formatExportSize(s.getSize8());
+                objs[15] = formatExportSize(s.getSize9());
+                objs[16] = formatExportSize(s.getSize10());
+                objs[17] = formatExportSize(s.getSize11());
+                objs[18] = s.getNumbers() == null ? "" : StrUtil.toString(s.getNumbers());
                 objs[19] = s.getUnit();
                 objs[20] = s.getOrderRemark();
                 objs[21] = s.getFreightPayer();
@@ -1084,52 +1100,60 @@ public class DepotHeadController {
                 objs[23] = s.getTelephone();
                 objs[24] = s.getContactPerson();
                 objs[25] = s.getWarehouseRemark();
-                objs[26] = s.getPrintingUnitPrice() == null ? "" : StrUtil.toString(s.getPrintingUnitPrice().setScale(4, BigDecimal.ROUND_UP));
-                objs[27] = StrUtil.toString(s.getTotalPrintingPrice().setScale(4, BigDecimal.ROUND_UP));
+                objs[26] = formatExportAmount(s.getPrintingUnitPrice());
+                objs[27] = formatExportAmount(s.getTotalPrintingPrice());
                 objs[28] = s.getPrinter();
-                objs[29] = DateUtil.format(s.getPrintingReconciliationDate(), "yyyy-MM-dd");
+                objs[29] = formatExportDate(s.getPrintingReconciliationDate());
                 objs[30] = s.getIroningStaff();
-                objs[31] = s.getHotPaintingUnitPrice() == null ? "" : StrUtil.toString(s.getHotPaintingUnitPrice().setScale(4, BigDecimal.ROUND_UP));
-                objs[32] = StrUtil.toString(s.getHotStampingPaintingTotalPrice().setScale(4, BigDecimal.ROUND_UP));
-                objs[33] = s.getStackedUnitPrice() == null ? "" : StrUtil.toString(s.getStackedUnitPrice().setScale(4, BigDecimal.ROUND_UP));
-                objs[34] = StrUtil.toString(s.getTotalStackPrice().setScale(4, BigDecimal.ROUND_UP));
+                objs[31] = formatExportAmount(s.getHotPaintingUnitPrice());
+                objs[32] = formatExportAmount(s.getHotStampingPaintingTotalPrice());
+                objs[33] = formatExportAmount(s.getStackedUnitPrice());
+                objs[34] = formatExportAmount(s.getTotalStackPrice());
                 objs[35] = s.getStackStaff();
-                objs[36] = DateUtil.format(s.getStampingReconciliationDate(), "yyyy-MM-dd");
-                objs[37] = s.getRustUnitPrice() == null ? "" : StrUtil.toString(s.getRustUnitPrice().setScale(4, BigDecimal.ROUND_UP));
-                objs[38] = StrUtil.toString(s.getEmbroideryTotalPrice().setScale(4, BigDecimal.ROUND_UP));
+                objs[36] = formatExportDate(s.getStampingReconciliationDate());
+                objs[37] = formatExportAmount(s.getRustUnitPrice());
+                objs[38] = formatExportAmount(s.getEmbroideryTotalPrice());
                 objs[39] = s.getRustStaff();
-                objs[40] = DateUtil.format(s.getEmbroideryReconciliationDate(), "yyyy-MM-dd");
+                objs[40] = formatExportDate(s.getEmbroideryReconciliationDate());
                 objs[41] = s.getEmbroideryRemark();
-                objs[42] = s.getFinancialUnitPrice() == null ? "" : StrUtil.toString(s.getFinancialUnitPrice().setScale(4, BigDecimal.ROUND_UP));
-                objs[43] = StrUtil.toString(s.getTotalFinancialPrice().setScale(4, BigDecimal.ROUND_UP));
-                objs[44] = StrUtil.toString(s.getFinancialDeposit().setScale(4, BigDecimal.ROUND_UP));
-                objs[45] = DateUtil.format(s.getFinancialDepositArrivalDate(), "yyyy-MM-dd");
+                objs[42] = formatExportAmount(s.getFinancialUnitPrice());
+                objs[43] = formatExportAmount(s.getTotalFinancialPrice());
+                objs[44] = formatExportAmount(s.getFinancialDeposit());
+                objs[45] = formatExportDate(s.getFinancialDepositArrivalDate());
                 objs[46] = s.getFinancialDepositToAccountMethod();
-                objs[47] = StrUtil.toString(s.getFinancialBalance().setScale(4, BigDecimal.ROUND_UP));
-                objs[48] = StrUtil.toString(s.getFinancialStaff().setScale(4, BigDecimal.ROUND_UP));
+                objs[47] = formatExportAmount(s.getFinancialBalance());
+                objs[48] = formatExportAmount(s.getFinancialStaff());
                 objs[49] = s.getFinancialRemarks();
-                objs[50] = StrUtil.toString(s.getFinancialDeductionsFee().setScale(4, BigDecimal.ROUND_UP));
-                objs[51] = DateUtil.format(s.getFinancialFinalPaymentDate(), "yyyy-MM-dd");
+                objs[50] = formatExportAmount(s.getFinancialDeductionsFee());
+                objs[51] = formatExportDate(s.getFinancialFinalPaymentDate());
                 objs[52] = s.getFinancialFinalPaymentToAccountMethod();
-                objs[53] = StrUtil.toString(s.getFinancialRebate().setScale(4, BigDecimal.ROUND_UP));
+                objs[53] = formatExportAmount(s.getFinancialRebate());
                 objs[54] = s.getFinancialRebateRemarks();
-                objs[55] = StrUtil.toString(s.getOtherExpensesInFinance().setScale(4, BigDecimal.ROUND_UP));
-                objs[56] = StrUtil.toString(s.getOtherExpensesInFinance2().setScale(4, BigDecimal.ROUND_UP));
+                objs[55] = formatExportAmount(s.getOtherExpensesInFinance());
+                objs[56] = formatExportAmount(s.getOtherExpensesInFinance2());
                 objs[57] = s.getFinancialOtherExpenditureRemarks();
                 objs[58] = s.getDoesFinancialAffairsIncludeTax();
                 objs[59] = s.getFinancialInvoicePayable();
                 objs[60] = s.getInvoiceRemark();
                 objs[61] = s.getLogoMark();
                 objs[62] = s.getBillingRate();
-                objs[63] = StrUtil.toString(s.getFinancialTaxAmount().setScale(4, BigDecimal.ROUND_UP));
-                objs[64] = s.getFinancialCostUnitPrice() == null ? "" : StrUtil.toString(s.getFinancialCostUnitPrice().setScale(4, BigDecimal.ROUND_UP));
-                objs[65] = StrUtil.toString(s.getFinancialCostAmount().setScale(4, BigDecimal.ROUND_UP));
-                objs[66] = s.getLogisticsFreight() == null ? "0" : StrUtil.toString(s.getLogisticsFreight().setScale(4, BigDecimal.ROUND_UP));
-                objs[67] = StrUtil.toString(s.getOrderCommission().setScale(4, BigDecimal.ROUND_UP));
+                objs[63] = formatExportAmount(s.getFinancialTaxAmount());
+                objs[64] = formatExportAmount(s.getFinancialCostUnitPrice());
+                objs[65] = formatExportAmount(s.getFinancialCostAmount());
+                objs[66] = formatExportAmountDefaultZero(s.getLogisticsFreight());
+                objs[67] = formatExportAmount(s.getOrderCommission());
                 objs[68] = StrUtil.isBlank(s.getEndStaff()) ? "否" : s.getEndStaff();
-                objs[69] = DateUtil.format(s.getPaymentDate(), "yyyy-MM-dd");
+                objs[69] = formatExportDate(s.getPaymentDate());
                 objs[70] = s.getPaymentCompany();
-                objects.add(Arrays.asList(objs));
+                List<String> row = new ArrayList<>(72);
+                // 合计行不加序号
+                if (StrUtil.equals(s.getSaleType(), "合计：")) {
+                    row.add("");
+                } else {
+                    row.add(String.valueOf(rowNo++));
+                }
+                row.addAll(Arrays.asList(objs));
+                objects.add(row);
             }
         }
         List<List<String>> heads = Arrays.stream(names)
@@ -1142,9 +1166,120 @@ public class DepotHeadController {
         response.addHeader("Cache-Control", "max-age=0");
         EasyExcel.write(response.getOutputStream())
                 .head(heads)
+                .registerWriteHandler(buildDebtHeadExportStyleStrategy())
+                .registerWriteHandler(new DebtHeadColumnWidthStyleStrategy(names))
                 .sheet(title)
                 .doWrite(objects);
         response.flushBuffer();
+    }
+
+    private String formatExportAmount(BigDecimal amount) {
+        if (amount == null) {
+            return "";
+        }
+        return StrUtil.toString(amount.setScale(4, BigDecimal.ROUND_UP));
+    }
+
+    private String formatExportAmountDefaultZero(BigDecimal amount) {
+        if (amount == null) {
+            return "0";
+        }
+        return StrUtil.toString(amount.setScale(4, BigDecimal.ROUND_UP));
+    }
+
+    private String formatExportDate(Date date) {
+        if (date == null) {
+            return "";
+        }
+        return StrUtil.nullToDefault(DateUtil.format(date, "yyyy-MM-dd"), "");
+    }
+
+    private String formatExportCommodity(String commodityName, String commodityNo) {
+        if (StrUtil.isBlank(commodityName)) {
+            return "";
+        }
+        if (StrUtil.isBlank(commodityNo)) {
+            return commodityName;
+        }
+        return commodityName.concat("(").concat(commodityNo).concat(")");
+    }
+
+    private String formatExportSize(Integer size) {
+        return size == null || size == 0 ? "" : StrUtil.toString(size);
+    }
+
+    /**
+     * 销售订单导出：表头/数据统一细边框、居中，避免默认无边框且列宽过窄。
+     */
+    private HorizontalCellStyleStrategy buildDebtHeadExportStyleStrategy() {
+        WriteCellStyle headStyle = new WriteCellStyle();
+        headStyle.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
+        headStyle.setFillPatternType(FillPatternType.SOLID_FOREGROUND);
+        headStyle.setBorderTop(BorderStyle.THIN);
+        headStyle.setBorderBottom(BorderStyle.THIN);
+        headStyle.setBorderLeft(BorderStyle.THIN);
+        headStyle.setBorderRight(BorderStyle.THIN);
+        headStyle.setHorizontalAlignment(HorizontalAlignment.CENTER);
+        headStyle.setVerticalAlignment(VerticalAlignment.CENTER);
+        // 表头不换行，靠列宽撑开
+        headStyle.setWrapped(false);
+        WriteFont headFont = new WriteFont();
+        headFont.setBold(true);
+        headStyle.setWriteFont(headFont);
+
+        WriteCellStyle contentStyle = new WriteCellStyle();
+        contentStyle.setBorderTop(BorderStyle.THIN);
+        contentStyle.setBorderBottom(BorderStyle.THIN);
+        contentStyle.setBorderLeft(BorderStyle.THIN);
+        contentStyle.setBorderRight(BorderStyle.THIN);
+        contentStyle.setHorizontalAlignment(HorizontalAlignment.CENTER);
+        contentStyle.setVerticalAlignment(VerticalAlignment.CENTER);
+        contentStyle.setWrapped(true);
+
+        return new HorizontalCellStyleStrategy(headStyle, contentStyle);
+    }
+
+    /**
+     * 按中文表头加宽列，优先保证表头单行显示；内容过长时再适当加宽。
+     */
+    private static class DebtHeadColumnWidthStyleStrategy extends AbstractColumnWidthStyleStrategy {
+        private final Map<Integer, Integer> minWidthByColumn = new HashMap<>();
+        private final Map<Integer, Integer> maxWidthByColumn = new HashMap<>();
+
+        private DebtHeadColumnWidthStyleStrategy(String[] headers) {
+            for (int i = 0; i < headers.length; i++) {
+                minWidthByColumn.put(i, calcHeaderWidth(headers[i]));
+            }
+        }
+
+        private int calcHeaderWidth(String header) {
+            String text = StrUtil.nullToDefault(header, "");
+            // 中文约按 2 个字符宽 + 余量，保证表头尽量不换行
+            return Math.max(10, Math.min(36, text.length() * 2 + 4));
+        }
+
+        @Override
+        protected void setColumnWidth(WriteSheetHolder writeSheetHolder, List<WriteCellData<?>> cellDataList,
+                                      Cell cell, Head head, Integer relativeRowIndex, Boolean isHead) {
+            Sheet sheet = writeSheetHolder.getSheet();
+            int columnIndex = cell.getColumnIndex();
+            int width = minWidthByColumn.getOrDefault(columnIndex, 12);
+            if (Boolean.TRUE.equals(isHead)) {
+                String headText = cell.getStringCellValue();
+                if (StrUtil.isNotBlank(headText)) {
+                    width = Math.max(width, calcHeaderWidth(headText));
+                }
+            } else if (CollUtil.isNotEmpty(cellDataList) && cellDataList.get(0) != null
+                    && StrUtil.isNotBlank(cellDataList.get(0).getStringValue())) {
+                // 长文本靠单元格换行，列宽最多扩到 40
+                width = Math.max(width, Math.min(40, cellDataList.get(0).getStringValue().length() + 2));
+            }
+            Integer cacheWidth = maxWidthByColumn.get(columnIndex);
+            if (cacheWidth == null || width > cacheWidth) {
+                maxWidthByColumn.put(columnIndex, width);
+                sheet.setColumnWidth(columnIndex, width * 256);
+            }
+        }
     }
 
     private void processDepotsInParallel2(List<DepotHead> depots, int batchSize) {

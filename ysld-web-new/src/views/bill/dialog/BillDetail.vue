@@ -1887,6 +1887,11 @@ export default {
       })
     },
     requestSubTableData(record, type, url, params, success) {
+      if (!params || params.headerId === undefined || params.headerId === null || params.headerId === '') {
+        this.dataSource = []
+        this.loading = false
+        return
+      }
       this.loading = true
       if(type=='销售订单'){
         getAction(this.url.detailList1, params).then(res => {

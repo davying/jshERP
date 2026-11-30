@@ -284,6 +284,10 @@
         }
         if(this.selectBillRows && this.selectBillRows.length>0) {
           let record = this.selectBillRows[0]
+          if (!record || record.id === undefined || record.id === null || record.id === '') {
+            this.$message.warning('所选单据缺少主键，无法加载明细')
+            return
+          }
           let param = {
             headerId: record.id,
             mpList : '',
