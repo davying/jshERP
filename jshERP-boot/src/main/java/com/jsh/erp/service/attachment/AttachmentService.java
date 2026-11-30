@@ -23,6 +23,7 @@ import java.nio.file.Paths;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.text.Normalizer;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -77,9 +78,10 @@ public class AttachmentService {
         long protectMs = protectHours * 3600L * 1000L;
         long now = System.currentTimeMillis();
 
-        Map<String, DepotHead> refMap = buildReferenceMap(tenantId);
+        RefIndex refIndex = buildReferenceIndex(tenantId);
         List<Path> scanRoots = buildScanRoots(tenantId);
         List<AttachmentRow> allRows = new ArrayList<>();
+        Set<String> diskMatchKeys = new HashSet<>();
         long totalSize = 0L;
         long orphanSize = 0L;
         int orphanCount = 0;
@@ -106,8 +108,9 @@ public class AttachmentService {
                         if (loc == null) {
                             return FileVisitResult.CONTINUE;
                         }
-                        DepotHead head = refMap.get(rel);
+                        DepotHead head = refIndex.find(rel);
                         boolean referenced = head != null;
+                        diskMatchKeys.add(matchKey(rel));
                         Date fileTime = new Date(attrs.lastModifiedTime().toMillis());
                         boolean inProtect = (now - attrs.lastModifiedTime().toMillis()) < protectMs;
 
@@ -156,8 +159,11 @@ public class AttachmentService {
 
         // 补上「库有路径但磁盘缺失」的已引用记录，便于发现坏链
         if (!"orphan".equals(refStatus)) {
-            for (Map.Entry<String, DepotHead> e : refMap.entrySet()) {
+            for (Map.Entry<String, DepotHead> e : refIndex.exact.entrySet()) {
                 String rel = e.getKey();
+                if (diskMatchKeys.contains(matchKey(rel))) {
+                    continue;
+                }
                 boolean exists = false;
                 for (AttachmentRow r : allRows) {
                     if (rel.equals(r.getFilePath())) {
@@ -293,35 +299,54 @@ public class AttachmentService {
         return summary;
     }
 
-    private Map<String, DepotHead> buildReferenceMap(Long tenantId) {
-        Map<String, DepotHead> map = new HashMap<>();
-        // 当前租户单据引用
-        DepotHeadExample example = new DepotHeadExample();
-        example.createCriteria()
+    private RefIndex buildReferenceIndex(Long tenantId) {
+        RefIndex index = new RefIndex();
+        // 按租户字段（现网部分单据 tenant_id 正常）
+        DepotHeadExample byTenant = new DepotHeadExample();
+        byTenant.createCriteria()
                 .andTenantIdEqualTo(tenantId)
-                .andDeleteFlagNotEqualTo(BusinessConstants.DELETE_FLAG_DELETED)
                 .andFileNameIsNotNull()
                 .andFileNameNotEqualTo("");
-        putReferences(map, depotHeadMapper.selectByExample(example));
+        putReferences(index, depotHeadMapper.selectByExample(byTenant));
 
-        // 历史遗留：saleOrder/0 下文件可能挂在 tenant_id=0 或其它单据上
+        // 现网大量单据 tenant_id 为 NULL，但 file_name 落在 saleOrder/{tenantId}/
+        // 仅按路径归属补齐引用，避免误标「未引用」
+        // delete_flag=1 是手工归档（客户不可见），附件仍算被单据引用
+        for (String pathLike : tenantPathLikes(tenantId)) {
+            DepotHeadExample byPath = new DepotHeadExample();
+            byPath.createCriteria()
+                    .andFileNameLike(pathLike);
+            putReferences(index, depotHeadMapper.selectByExample(byPath));
+        }
+
+        // 历史遗留 saleOrder/0
         DepotHeadExample legacy = new DepotHeadExample();
         legacy.createCriteria()
-                .andDeleteFlagNotEqualTo(BusinessConstants.DELETE_FLAG_DELETED)
                 .andFileNameLike("%saleOrder/0/%");
-        putReferences(map, depotHeadMapper.selectByExample(legacy));
-        return map;
+        putReferences(index, depotHeadMapper.selectByExample(legacy));
+        return index;
     }
 
-    private void putReferences(Map<String, DepotHead> map, List<DepotHead> heads) {
+    private List<String> tenantPathLikes(Long tenantId) {
+        List<String> likes = new ArrayList<>();
+        likes.add("%" + SALE_ORDER_PREFIX + tenantId + "/%");
+        likes.add("%" + ARCHIVE_PREFIX + tenantId + "/%");
+        likes.add("%" + ORPHAN_PREFIX + tenantId + "/%");
+        likes.add("%material/" + tenantId + "/%");
+        likes.add("%financial/" + tenantId + "/%");
+        likes.add("%temp/" + tenantId + "/%");
+        likes.add("%bill/" + tenantId + "/%");
+        return likes;
+    }
+
+    private void putReferences(RefIndex index, List<DepotHead> heads) {
         if (heads == null) {
             return;
         }
         for (DepotHead head : heads) {
             for (String path : splitPaths(head.getFileName())) {
-                if (!map.containsKey(path)) {
-                    map.put(path, head);
-                }
+                putPreferred(index.exact, path, head);
+                putPreferred(index.fuzzy, matchKey(path), head);
             }
         }
     }
@@ -396,7 +421,7 @@ public class AttachmentService {
             row.setNumber(head.getNumber());
             row.setBillCreateTime(head.getCreateTime());
             row.setStatus(head.getStatus());
-            row.setStatusName(statusName(head.getStatus()));
+            row.setStatusName(billStatusName(head));
             row.setType(head.getType());
             row.setSubType(head.getSubType());
             row.setRowKey(head.getId() + "|" + rel);
@@ -408,20 +433,26 @@ public class AttachmentService {
     }
 
     private void rewriteAllReferences(Long tenantId, String oldPath, String newPathOrNull) {
-        DepotHeadExample example = new DepotHeadExample();
-        example.createCriteria()
+        // 租户字段匹配
+        DepotHeadExample byTenant = new DepotHeadExample();
+        byTenant.createCriteria()
                 .andTenantIdEqualTo(tenantId)
-                .andDeleteFlagNotEqualTo(BusinessConstants.DELETE_FLAG_DELETED)
+                .andFileNameIsNotNull()
+                .andFileNameNotEqualTo("");
+        applyPathRewrite(depotHeadMapper.selectByExample(byTenant), oldPath, newPathOrNull);
+
+        // tenant_id 为空、但路径属于本租户目录的单据也要同步改写（含 delete_flag=1 归档单）
+        DepotHeadExample byPath = new DepotHeadExample();
+        byPath.createCriteria()
                 .andFileNameLike("%" + oldPath + "%");
-        applyPathRewrite(depotHeadMapper.selectByExample(example), oldPath, newPathOrNull);
+        applyPathRewrite(depotHeadMapper.selectByExample(byPath), oldPath, newPathOrNull);
     }
 
-    /** 历史 saleOrder/0 路径可能挂在 tenant_id=0 单据上 */
+    /** 历史 saleOrder/0 路径可能挂在 tenant_id=0 / NULL 单据上 */
     private void rewriteAllReferencesForLegacyZero(String oldPath, String newPathOrNull) {
         DepotHeadExample example = new DepotHeadExample();
         example.createCriteria()
-                .andDeleteFlagNotEqualTo(BusinessConstants.DELETE_FLAG_DELETED)
-                .andFileNameLike("%" + oldPath + "%");
+                .andFileNameLike("%saleOrder/0/%");
         applyPathRewrite(depotHeadMapper.selectByExample(example), oldPath, newPathOrNull);
     }
 
@@ -549,15 +580,33 @@ public class AttachmentService {
         return list;
     }
 
+    /**
+     * 对照用：去掉空白并做 Unicode NFC。现网存在库路径带空格、磁盘文件名没空格的情况。
+     */
+    private static String matchKey(String path) {
+        String p = normalizeRelPath(path);
+        p = p.replaceAll("[\\s\\u00A0\\u3000]+", "");
+        return Normalizer.normalize(p, Normalizer.Form.NFC);
+    }
+
+    private static boolean pathEquals(String left, String right) {
+        return matchKey(left).equals(matchKey(right));
+    }
+
     private static boolean containsPath(String fileNameField, String path) {
-        return splitPaths(fileNameField).contains(path);
+        for (String p : splitPaths(fileNameField)) {
+            if (pathEquals(p, path)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String replacePath(String fileNameField, String oldPath, String newPath) {
         List<String> paths = splitPaths(fileNameField);
         List<String> next = new ArrayList<>();
         for (String p : paths) {
-            next.add(p.equals(oldPath) ? newPath : p);
+            next.add(pathEquals(p, oldPath) ? newPath : p);
         }
         return String.join(",", next);
     }
@@ -566,11 +615,29 @@ public class AttachmentService {
         List<String> paths = splitPaths(fileNameField);
         List<String> next = new ArrayList<>();
         for (String p : paths) {
-            if (!p.equals(path)) {
+            if (!pathEquals(p, path)) {
                 next.add(p);
             }
         }
         return String.join(",", next);
+    }
+
+    private static boolean isSoftDeleted(DepotHead head) {
+        return head != null && BusinessConstants.DELETE_FLAG_DELETED.equals(head.getDeleteFlag());
+    }
+
+    private static void putPreferred(Map<String, DepotHead> map, String key, DepotHead head) {
+        DepotHead old = map.get(key);
+        if (old == null || (isSoftDeleted(old) && !isSoftDeleted(head))) {
+            map.put(key, head);
+        }
+    }
+
+    private static String billStatusName(DepotHead head) {
+        if (isSoftDeleted(head)) {
+            return "客户不可见";
+        }
+        return statusName(head.getStatus());
     }
 
     private static String statusName(String status) {
@@ -626,5 +693,18 @@ public class AttachmentService {
     private static class ItemRef {
         private Long headId;
         private String filePath;
+    }
+
+    private static class RefIndex {
+        private final Map<String, DepotHead> exact = new HashMap<>();
+        private final Map<String, DepotHead> fuzzy = new HashMap<>();
+
+        private DepotHead find(String relPath) {
+            DepotHead head = exact.get(relPath);
+            if (head != null) {
+                return head;
+            }
+            return fuzzy.get(matchKey(relPath));
+        }
     }
 }
