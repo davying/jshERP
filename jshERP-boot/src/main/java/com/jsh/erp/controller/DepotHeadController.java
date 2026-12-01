@@ -1225,6 +1225,7 @@ public class DepotHeadController {
         headStyle.setWrapped(false);
         WriteFont headFont = new WriteFont();
         headFont.setBold(true);
+        headFont.setFontHeightInPoints((short) 16);
         headStyle.setWriteFont(headFont);
 
         WriteCellStyle contentStyle = new WriteCellStyle();
@@ -1235,6 +1236,9 @@ public class DepotHeadController {
         contentStyle.setHorizontalAlignment(HorizontalAlignment.CENTER);
         contentStyle.setVerticalAlignment(VerticalAlignment.CENTER);
         contentStyle.setWrapped(true);
+        WriteFont contentFont = new WriteFont();
+        contentFont.setFontHeightInPoints((short) 14);
+        contentStyle.setWriteFont(contentFont);
 
         return new HorizontalCellStyleStrategy(headStyle, contentStyle);
     }

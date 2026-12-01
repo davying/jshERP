@@ -94,7 +94,7 @@
                   data-intro="单价(元)不必填"
                 >
                   <a-input
-                    placeholder="请输入单价(元)"
+                    placeholder="请输入数字，例如 12.5"
                     v-decorator.trim="['price', validatorRules.price]"
                   />
                 </a-form-item>
@@ -153,8 +153,24 @@ export default {
       validatorRules: {
         name: {
           rules: [
-            { required: true, message: "请输入名称!" },
-            { max: 100, message: "长度请小于100个字符", trigger: "blur" },
+            { required: true, message: "请输入货品名称!" },
+            { max: 100, message: "货品名称长度请小于100个字符", trigger: "blur" },
+          ],
+        },
+        commodityNo: {
+          rules: [
+            { required: true, message: "请输入货品编号!" },
+            { max: 100, message: "货品编号长度请小于100个字符", trigger: "blur" },
+          ],
+        },
+        remark: {
+          rules: [
+            { max: 500, message: "备注长度请小于500个字符", trigger: "blur" },
+          ],
+        },
+        price: {
+          rules: [
+            { validator: this.validatePrice, trigger: "blur" },
           ],
         },
       },
@@ -169,6 +185,27 @@ export default {
     this.width = realScreenWidth < 1500 ? "1200px" : "1400px";
   },
   methods: {
+    validatePrice(rule, value, callback) {
+      if (value === undefined || value === null || String(value).trim() === "") {
+        callback();
+        return;
+      }
+      const priceStr = String(value).trim();
+      if (!/^-?\d+(\.\d+)?$/.test(priceStr)) {
+        callback("单价(元)必须为有效数字");
+        return;
+      }
+      const price = Number(priceStr);
+      if (price < 0) {
+        callback("单价(元)不能为负数");
+        return;
+      }
+      if (price > 999999999) {
+        callback("单价(元)数值过大");
+        return;
+      }
+      callback();
+    },
     // 获取所有的editableTable实例
     getAllTable() {
       return Promise.all([
@@ -227,12 +264,18 @@ export default {
       // console.log(this.form.getFieldsValue())
       this.form.validateFields((err, values) => {
         if (!err) {
+          const priceRaw = this.form.getFieldValue("price");
           let param = {
             id: this.model.id,
             name: this.form.getFieldValue("name"),
             commodityNo: this.form.getFieldValue("commodityNo"),
             remark: this.form.getFieldValue("remark"),
-            price: this.form.getFieldValue("price"),
+            price:
+              priceRaw === undefined ||
+              priceRaw === null ||
+              String(priceRaw).trim() === ""
+                ? null
+                : String(priceRaw).trim(),
           };
           // 发起请求
           return this.requestAddOrEdit(param);
@@ -257,7 +300,11 @@ export default {
             that.confirmLoading = false;
             that.close();
           } else {
-            that.$message.warning(res.data.message);
+            const msg =
+              (res.data && res.data.message) ||
+              res.message ||
+              "保存失败，请检查填写内容";
+            that.$message.warning(msg);
             that.confirmLoading = false;
           }
         })

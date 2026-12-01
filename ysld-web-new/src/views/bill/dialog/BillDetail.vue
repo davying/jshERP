@@ -1888,7 +1888,6 @@ export default {
     },
     requestSubTableData(record, type, url, params, success) {
       if (!params || params.headerId === undefined || params.headerId === null || params.headerId === '') {
-        this.dataSource = []
         this.loading = false
         return
       }

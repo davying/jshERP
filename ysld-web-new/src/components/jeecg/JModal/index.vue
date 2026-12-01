@@ -140,9 +140,13 @@
       },
     },
     watch: {
-      visible() {
-        if (this.visible) {
+      visible(val) {
+        if (val) {
           this.innerFullscreen = this.fullscreen
+          // 纠正 ant-modal：visible=true 但 wrap 仍 display:none、只剩遮罩挡点击
+          this.$nextTick(() => {
+            this.ensureModalDomVisible()
+          })
         }
       },
       innerFullscreen(val) {
@@ -158,16 +162,35 @@
         return { ...getStyle(this), ...style }
       },
 
+      ensureModalDomVisible() {
+        const root = this.$refs.container
+        if (!root) {
+          return
+        }
+        const wrap = root.querySelector('.ant-modal-wrap')
+        const mask = root.querySelector('.ant-modal-mask')
+        if (wrap) {
+          wrap.style.display = 'block'
+        }
+        if (mask) {
+          mask.style.display = 'block'
+        }
+      },
+
       close() {
         this.$emit('update:visible', false)
       },
 
       handleOk() {
+        // 显式抛给父级（@ok 会覆盖 $listeners.ok）
+        this.$emit('ok')
         if (this.okClose) {
           this.close()
         }
       },
       handleCancel() {
+        // 显式抛给父级（@cancel 会覆盖 $listeners.cancel），否则父组件 visible 关不掉
+        this.$emit('cancel')
         this.close()
       },
 

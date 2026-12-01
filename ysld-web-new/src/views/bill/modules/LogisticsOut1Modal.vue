@@ -497,24 +497,12 @@ export default {
               "freightPayer"
           ))
         });
+        // 编辑才加载子表；新增没有 headerId，不应请求 getDetailList
+        let params = {
+          headerId: this.model.id,
+        }
+        this.requestSubTableData(this.url.detailList, params, this.materialTable);
       }
-      // 加载子表数据
-      let params = {
-        headerId: this.model.id,
-        // mpList: getMpListShort(Vue.ls.get('materialPropertyList')),  //扩展属性
-        // linkType: 'basic'
-      }
-      let url = this.readOnly ? this.url.detailList : this.url.detailList;
-      this.requestSubTableData(url, params, this.materialTable);
-      // //复制新增单据-初始化单号和日期
-      // if(this.action === 'copyAdd') {
-      //   this.model.id = ''
-      //   this.model.tenantId = ''
-      //   // this.copyAddInit(this.prefixNo)
-      // }
-      // this.initSystemConfig()
-      // this.initDepot()
-      // this.initCommoditys()
       this.initLogisticsOut();
     },
     //提交单据时整理成formData

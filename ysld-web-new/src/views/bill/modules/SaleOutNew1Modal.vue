@@ -5,7 +5,6 @@
       :visible="visible"
       :confirmLoading="confirmLoading"
       :keyboard="false"
-      :forceRender="true"
       switchFullscreen
       @cancel="handleCancel"
       style="top:20px;height: 95%;">
@@ -169,17 +168,28 @@ export default {
   created () {
   },
   methods: {
+    // 先关再开，避免 visible 已是 true 但 wrap 仍 display:none（只剩遮罩）的脏状态
+    add() {
+      this.fileList = []
+      this.materialTable.dataSource = []
+      this.visible = false
+      this.$nextTick(() => {
+        this.visible = true
+        this.initSaleOutNew()
+        this.$nextTick(() => {
+          this.getAllTable().then((editableTables) => {
+            if (editableTables && editableTables[0]) {
+              editableTables[0].add(this.addDefaultRowNum || 1)
+            }
+          }).catch((e) => {
+            console.error('SaleOutNew1Modal 表格未就绪', e)
+          })
+        })
+      })
+    },
     //调用完edit()方法之后会自动调用此方法
     editAfter() {
-
-      // this.billStatus = '0'
-      // this.currentSelectDepotId = ''
-      // this.changeColumnHide()
-      // this.changeFormTypes(this.materialTable.columns, 'snList', 0)
-      // this.changeFormTypes(this.materialTable.columns, 'batchNumber', 0)
-      // this.changeFormTypes(this.materialTable.columns, 'expirationDate', 0)
       if (this.action === 'add') {
-        // this.addInit(this.prefixNo)
         this.fileList = []
       } else {
         this.fileList = this.model.fileName
@@ -204,24 +214,12 @@ export default {
               "numbers"
           ))
         });
+        // 编辑才加载子表；新增没有 headerId，不应请求 getDetailList
+        let params = {
+          headerId: this.model.id,
+        }
+        this.requestSubTableData(this.url.detailList, params, this.materialTable);
       }
-      // 加载子表数据
-      let params = {
-        headerId: this.model.id,
-        // mpList: getMpListShort(Vue.ls.get('materialPropertyList')),  //扩展属性
-        // linkType: 'basic'
-      }
-      let url = this.readOnly ? this.url.detailList : this.url.detailList;
-      this.requestSubTableData(url, params, this.materialTable);
-      // //复制新增单据-初始化单号和日期
-      // if(this.action === 'copyAdd') {
-      //   this.model.id = ''
-      //   this.model.tenantId = ''
-      //   // this.copyAddInit(this.prefixNo)
-      // }
-      // this.initSystemConfig()
-      // this.initDepot()
-      // this.initCommoditys()
       this.initSaleOutNew();
     },
     //提交单据时整理成formData

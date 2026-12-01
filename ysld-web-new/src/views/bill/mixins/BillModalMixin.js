@@ -123,10 +123,12 @@ export const BillModalMixin = {
     },
     /** 查询某个tab的数据 */
     requestSubTableData(url, params, tab, success) {
-      // axios 会丢弃 undefined/null 的 query，后端原先要求 headerId 必填会直接 400
+      // axios 会丢弃 undefined/null 的 query，后端原先要求 headerId 必填会直接 400。
+      // 新增场景没有 headerId：只跳过请求，不要清空 dataSource，否则会冲掉默认空行。
       if (!params || params.headerId === undefined || params.headerId === null || params.headerId === '') {
-        tab.dataSource = []
-        tab.loading = false
+        if (tab) {
+          tab.loading = false
+        }
         return
       }
       tab.loading = true
@@ -296,10 +298,18 @@ export const BillModalMixin = {
     initSaleOutNew() {
       let that = this;
       postAction('/depotHead/getDepotHeadIds', {status:'4,9',type:'出库'}).then((res)=>{
-        if(res) {
-          let arr = res.data
-          for(let item of that.materialTable.columns) {
-            if(item.key == 'depotIds') {
+        if(!res) {
+          return
+        }
+        let arr = res.data
+        if (!arr || !arr.length) {
+          arr = []
+        }
+        if (!that.materialTable || !that.materialTable.columns) {
+          return
+        }
+        for(let item of that.materialTable.columns) {
+          if(item.key == 'depotIds') {
             item.options = []
             for (let i = 0; i < arr.length; i++) {
               let depotInfo = {};
@@ -310,21 +320,22 @@ export const BillModalMixin = {
               item.options.push(depotInfo)
             }
           }
-            if(item.key == 'type') {
-              item.options = []
-              let depotInfo = {};
-              depotInfo.value = '全部出库',
-              depotInfo.text = '全部出库',
-              depotInfo.title = '全部出库'
-              item.options.push(depotInfo)
-              depotInfo = {};
-              depotInfo.value = '部分出库',
-              depotInfo.text = '部分出库',
-              depotInfo.title = '部分出库'
-              item.options.push(depotInfo)
-            }
+          if(item.key == 'type') {
+            item.options = []
+            let depotInfo = {};
+            depotInfo.value = '全部出库',
+            depotInfo.text = '全部出库',
+            depotInfo.title = '全部出库'
+            item.options.push(depotInfo)
+            depotInfo = {};
+            depotInfo.value = '部分出库',
+            depotInfo.text = '部分出库',
+            depotInfo.title = '部分出库'
+            item.options.push(depotInfo)
           }
         }
+      }).catch((e) => {
+        console.error('initSaleOutNew failed', e)
       });
     },
     initDepot() {

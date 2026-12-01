@@ -635,11 +635,8 @@ export default {
       ]);
     },
     add() {
-      //隐藏多属性
-      // 默认新增一条数据
-      this.getAllTable().then((editableTables) => {
-        editableTables[0].add();
-      });
+      // 本弹窗无 editableMeTable/editableDepotTable，勿再 getAllTable 空等；直接打开并拉可选订单
+      this.getDepotHeadIds();
       this.edit({});
     },
     edit(record) {
@@ -650,6 +647,10 @@ export default {
       this.modalStyle = "top:20px;height: 95%;";
       if (JSON.stringify(record) === "{}") {
         this.fileList = [];
+        // 新增时也确保订单下拉有数据
+        if (!this.depotListOptions.options || this.depotListOptions.options.length === 0) {
+          this.getDepotHeadIds();
+        }
       } else {
         setTimeout(() => {
           this.fileList = record.imgName;
@@ -692,10 +693,6 @@ export default {
       this.$emit("close");
       this.visible = false;
       this.modalStyle = "";
-      this.getAllTable().then((editableTables) => {
-        editableTables[0].initialize();
-        editableTables[1].initialize();
-      });
     },
 
     handleOk() {

@@ -64,7 +64,7 @@
             <span slot="action" slot-scope="text, record">
 <!--              <a @click="myHandleDetail(record, '销售出库', prefixNo)">查看</a>-->
 <!--              <a-divider v-if="btnEnableList.indexOf(1)>-1" type="vertical" />-->
-                  <a v-if="text!='total' && btnEnableList.indexOf(1) > -1" @click="handleEdit1(record)">编辑</a>
+                  <a v-if="text!='total' && btnEnableList.indexOf(1) > -1" @click="myHandleEdit1(record)">编辑</a>
 
 <!--              <a-divider v-if="btnEnableList.indexOf(1)>-1" type="vertical" />-->
 <!--              <a v-if="btnEnableList.indexOf(1)>-1" @click="myHandleCopyAdd(record)">复制</a>-->
@@ -297,13 +297,24 @@
         }
       },
       myHandleAdd1() {
-        this.$refs.modalForm1.action = "add";
-        if(this.btnEnableList.indexOf(2)===-1) {
-          this.$refs.modalForm1.isCanCheck = false
+        // 新增专用 SaleOutNew1Modal（批量出库表格）；编辑仍用 modalForm
+        const modal = this.$refs.modalForm1
+        if (!modal) {
+          this.$message.error('新增弹窗未加载，请强制刷新页面（Ctrl+F5）后重试')
+          return
         }
-        this.$refs.modalForm1.add();
-        this.$refs.modalForm1.title = "新增";
-        this.$refs.modalForm1.disableSubmit = false;
+        try {
+          modal.action = "add";
+          if(this.btnEnableList.indexOf(2)===-1) {
+            modal.isCanCheck = false
+          }
+          modal.title = "新增";
+          modal.disableSubmit = false;
+          modal.add();
+        } catch (e) {
+          console.error('订单出库新增打开失败', e)
+          this.$message.error('打开新增失败，请查看控制台报错')
+        }
       },
     }
   }
