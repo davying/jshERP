@@ -143,9 +143,11 @@
       visible(val) {
         if (val) {
           this.innerFullscreen = this.fullscreen
-          // 纠正 ant-modal：visible=true 但 wrap 仍 display:none、只剩遮罩挡点击
+          // ant-design-vue 1.x 偶发 visible=true 后 wrap 仍是 display:none，且发生在 nextTick 之后
           this.$nextTick(() => {
             this.ensureModalDomVisible()
+            setTimeout(() => this.ensureModalDomVisible(), 50)
+            setTimeout(() => this.ensureModalDomVisible(), 200)
           })
         }
       },

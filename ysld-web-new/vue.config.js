@@ -66,8 +66,8 @@ module.exports = {
         },
         proxy: {
             '/jshERP-boot': {
-                // target: 'http://localhost:9999', // 请求本地 需要jshERP-boot后台项目
-                target: 'http://47.97.208.42:4471',
+                target: 'http://127.0.0.1:9999', // 老后端 jshERP-boot
+                // target: 'http://47.97.208.42:4471',
                 ws: false,
                 changeOrigin: true
             }

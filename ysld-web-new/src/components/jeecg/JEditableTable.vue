@@ -2127,10 +2127,29 @@
       clearSelection() {
         this.selectedRowIds = []
       },
+      /** 兼容 Vue2.7 / options 模式下的下拉文案提取，避免 children[0].text 抛错导致选不了 */
+      getSelectOptionFilterText(option) {
+        if (!option || !option.componentOptions) {
+          return ''
+        }
+        const children = option.componentOptions.children
+        if (Array.isArray(children) && children.length > 0) {
+          const first = children[0]
+          if (typeof first === 'string' || typeof first === 'number') {
+            return String(first)
+          }
+          if (first && first.text != null) {
+            return String(first.text)
+          }
+        }
+        const propsData = option.componentOptions.propsData || {}
+        return String(propsData.title || propsData.label || propsData.value || '')
+      },
       /** 用于搜索下拉框中的内容 */
       handleSelectFilterOption(input, option, column) {
         if (column.allowSearch === true || column.allowInput === true) {
-          return option.componentOptions.children[0].text.toLowerCase().indexOf(input.toLowerCase()) >= 0
+          const text = this.getSelectOptionFilterText(option).toLowerCase()
+          return text.indexOf(String(input || '').toLowerCase()) >= 0
         }
         return true
       },
@@ -2750,7 +2769,8 @@
         this.elemValueChange(FormTypes.sel_search, row, column, value)
       },
       filterOption(input, option) {
-        return option.componentOptions.children[0].text.toLowerCase().indexOf(input.toLowerCase()) >= 0
+        const text = this.getSelectOptionFilterText(option).toLowerCase()
+        return text.indexOf(String(input || '').toLowerCase()) >= 0
       },
       getEllipsisWord(content, len){
         if(!content || content.length==0){

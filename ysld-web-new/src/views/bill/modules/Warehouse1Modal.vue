@@ -174,6 +174,30 @@ export default {
   created () {
   },
   methods: {
+    // 批量新增。visible 已是 true 时再点不会触发弹窗 watch，先关掉再打开
+    add() {
+      this.action = 'add'
+      this.title = '新增'
+      const open = () => {
+        this.visible = true
+        this.activeKey = this.refKeys[0]
+        this.$nextTick(() => {
+          const rowNum = typeof this.addDefaultRowNum === 'number' ? this.addDefaultRowNum : 1
+          this.eachAllTable((item) => {
+            if (item && typeof item.add === 'function') {
+              item.add(rowNum)
+            }
+          })
+          this.edit({})
+        })
+      }
+      if (this.visible) {
+        this.visible = false
+        this.$nextTick(open)
+      } else {
+        open()
+      }
+    },
     //调用完edit()方法之后会自动调用此方法
     editAfter() {
 
@@ -183,7 +207,8 @@ export default {
       // this.changeFormTypes(this.materialTable.columns, 'snList', 0)
       // this.changeFormTypes(this.materialTable.columns, 'batchNumber', 0)
       // this.changeFormTypes(this.materialTable.columns, 'expirationDate', 0)
-      if (this.action === 'add') {
+      // 新增未带 id，或显式 action=add：只初始化选项，不查明细
+      if (this.action === 'add' || !this.model.id) {
         // this.addInit(this.prefixNo)
         this.fileList = []
       } else {
@@ -210,9 +235,10 @@ export default {
           ))
         });
         // 加载子表数据
+        const mpList = Vue.ls.get('materialPropertyList') || []
         let params = {
           headerId: this.model.id,
-          mpList: getMpListShort(Vue.ls.get('materialPropertyList')),  //扩展属性
+          mpList: getMpListShort(mpList),  //扩展属性
           linkType: 'basic'
         }
         let url = this.readOnly ? this.url.detailList : this.url.detailList;

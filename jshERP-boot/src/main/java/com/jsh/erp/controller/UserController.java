@@ -137,6 +137,10 @@ public class UserController {
             User user = userService.getUser(userId);
             user.setPassword(null);
             data.put("user", user);
+            // 刷新前端按钮权限缓存（避免仅刷新页面仍使用登录时的旧 winBtnStrList）
+            if (user != null && !"admin".equals(user.getLoginName())) {
+                data.put("userBtn", userService.getBtnStrArrById(user.getId()));
+            }
             res.code = 200;
             res.data = data;
         } catch (Exception e) {

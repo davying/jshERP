@@ -441,10 +441,20 @@ export default {
   computed: {},
   methods: {
     filterCommodityOption(input, option) {
+      // Vue2.7 下 children[0] 可能是字符串，不能只读 .text
+      let text = "";
       const children = option && option.componentOptions && option.componentOptions.children;
-      const text = (children && children[0] && children[0].text ? children[0].text : "").toLowerCase();
-      const keyword = (input || "").toLowerCase();
-      return text.indexOf(keyword) >= 0;
+      if (Array.isArray(children) && children.length > 0) {
+        const first = children[0];
+        text = typeof first === "string" || typeof first === "number"
+          ? String(first)
+          : (first && first.text != null ? String(first.text) : "");
+      }
+      if (!text && option && option.componentOptions && option.componentOptions.propsData) {
+        const propsData = option.componentOptions.propsData;
+        text = String(propsData.title || propsData.label || propsData.value || "");
+      }
+      return text.toLowerCase().indexOf((input || "").toLowerCase()) >= 0;
     },
     searchCommodity() {
       getAction(this.url.commodityList, null).then((res) => {
@@ -470,20 +480,11 @@ export default {
         }
       });
     },
-    // 获取所有的editableTable实例
-    // 获取所有的editableTable实例
+    // 本弹窗已改为普通表单，不再依赖 JEditableTable；保留空实现避免旧调用挂死
     getAllTable() {
-      return Promise.all([
-        getRefPromise(this, "editableMeTable"),
-        getRefPromise(this, "editableDepotTable"),
-      ]);
+      return Promise.resolve([]);
     },
     add() {
-      //隐藏多属性
-      // 默认新增一条数据
-      this.getAllTable().then((editableTables) => {
-        editableTables[0].add();
-      });
       this.edit({});
     },
     edit(record) {
@@ -529,10 +530,6 @@ export default {
       this.$emit("close");
       this.visible = false;
       this.modalStyle = "";
-      this.getAllTable().then((editableTables) => {
-        editableTables[0].initialize();
-        editableTables[1].initialize();
-      });
     },
 
     handleOk() {

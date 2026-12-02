@@ -246,18 +246,27 @@ export const BillModalMixin = {
     initCommoditys() {
       let that = this;
       getCommodityList({}).then((res)=>{
-        if(res) {
-          let arr = res.data
-          for(let item of that.materialTable.columns){
-              item.options = []
-              for(let i=0; i<arr.length; i++) {
-                let depotInfo = {};
-                depotInfo.value = arr[i].commodityNo + '' //注意-此处value必须为字符串格式
-                depotInfo.text = arr[i].name
-                depotInfo.title = arr[i].name + "(" + arr[i].commodityNo + ")"
-                item.options.push(depotInfo)
-              }
+        if(res && res.data) {
+          // 按货品编号去重，避免 a-select 因重复 value 出现定位错乱/选不中
+          const optionMap = new Map();
+          res.data.forEach((item) => {
+            const commodityNo = item.commodityNo;
+            if (!commodityNo || optionMap.has(String(commodityNo))) {
+              return;
             }
+            const commodityName = item.name || '';
+            optionMap.set(String(commodityNo), {
+              value: String(commodityNo), //注意-此处value必须为字符串格式
+              text: commodityName,
+              title: commodityName + "(" + commodityNo + ")"
+            });
+          });
+          const options = Array.from(optionMap.values());
+          for (let item of that.materialTable.columns) {
+            if (item.key === 'commodityNo') {
+              item.options = options.slice();
+            }
+          }
         }
       });
     },

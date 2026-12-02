@@ -62,7 +62,7 @@
         </div>
         <!-- 操作按钮区域 -->
         <div class="table-operator" style="margin-top: 5px">
-          <a-button @click="handleAdd" type="primary" icon="plus">新增</a-button>
+          <a-button @click="myHandleAdd" type="primary" icon="plus">新增</a-button>
           <a-popover trigger="click" placement="right">
             <template slot="content">
               <a-checkbox-group
@@ -395,23 +395,41 @@ export default {
       if (columnsStr && columnsStr.indexOf(",") > -1) {
         this.settingColumns = columnsStr.split(",");
       }
+      // 操作列始终保留，不被列设置隐藏
       this.columns = this.defColumns.filter((item) => {
-        if (this.settingColumns.includes(item.dataIndex)) {
+        if (item.dataIndex === "action") {
           return true;
         }
-        return false;
+        return this.settingColumns.includes(item.dataIndex);
       });
     },
     //列设置更改事件
     onColChange(checkedValues) {
       this.columns = this.defColumns.filter((item) => {
-        if (checkedValues.includes(item.dataIndex)) {
+        if (item.dataIndex === "action") {
           return true;
         }
-        return false;
+        return checkedValues.includes(item.dataIndex);
       });
       let columnsStr = checkedValues.join();
       Vue.ls.set("warehouseColumns", columnsStr);
+    },
+    // 新增：批量入库弹窗 Warehouse1Modal；编辑仍走 WarehouseModal
+    myHandleAdd() {
+      const modal = this.$refs.modalForm
+      if (!modal || typeof modal.add !== 'function') {
+        this.$message.error('新增弹窗未加载，请刷新页面后重试')
+        return
+      }
+      try {
+        modal.action = 'add'
+        modal.title = '新增'
+        modal.disableSubmit = false
+        modal.add()
+      } catch (e) {
+        console.error('myHandleAdd failed', e)
+        this.$message.error('打开新增失败，请刷新后重试')
+      }
     },
     handleEdit: function(record) {
       console.log("record: ", record);

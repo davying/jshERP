@@ -849,8 +849,20 @@ export default {
   },
   methods: {
     filterCommodityOption(input, option) {
-      const text = (option.componentOptions.children[0].text || "").toLowerCase();
-      return text.indexOf((input || "").toLowerCase()) >= 0;
+      // Vue2.7 下 children[0] 可能是字符串，不能只读 .text
+      let text = "";
+      const children = option && option.componentOptions && option.componentOptions.children;
+      if (Array.isArray(children) && children.length > 0) {
+        const first = children[0];
+        text = typeof first === "string" || typeof first === "number"
+          ? String(first)
+          : (first && first.text != null ? String(first.text) : "");
+      }
+      if (!text && option && option.componentOptions && option.componentOptions.propsData) {
+        const propsData = option.componentOptions.propsData;
+        text = String(propsData.title || propsData.label || propsData.value || "");
+      }
+      return text.toLowerCase().indexOf((input || "").toLowerCase()) >= 0;
     },
     // 预览
     handlePreview (file) {

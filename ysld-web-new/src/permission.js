@@ -22,6 +22,13 @@ function mountDynamicRoutes(menuData, to, from, next) {
   })
 }
 
+function refreshBtnThenMount(menuData, to, from, next) {
+  // 先刷新按钮权限，再挂路由/进页面，避免列表页读到登录时的旧 winBtnStrList
+  store.dispatch('RefreshUserBtn').finally(() => {
+    mountDynamicRoutes(menuData, to, from, next)
+  })
+}
+
 router.beforeEach((to, from, next) => {
   NProgress.start() // start progress bar
   if (Vue.ls.get(USER_ID)) {
@@ -34,7 +41,7 @@ router.beforeEach((to, from, next) => {
         const cachedMenuData = Vue.ls.get(PERMISSION_LIST_CACHE)
         if (cachedMenuData && cachedMenuData.length > 0) {
           store.commit('SET_PERMISSIONLIST', cachedMenuData)
-          mountDynamicRoutes(cachedMenuData, to, from, next)
+          refreshBtnThenMount(cachedMenuData, to, from, next)
           // 静默刷新一次权限，保证后续菜单与服务端一致
           store.dispatch('GetPermissionList').catch(() => {})
           return
@@ -44,7 +51,7 @@ router.beforeEach((to, from, next) => {
           if (menuData === null || menuData === "" || menuData === undefined) {
             return;
           }
-          mountDynamicRoutes(menuData, to, from, next)
+          refreshBtnThenMount(menuData, to, from, next)
         })
         .catch(() => {
           store.dispatch('Logout').then(() => {

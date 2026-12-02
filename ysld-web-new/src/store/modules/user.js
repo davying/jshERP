@@ -105,6 +105,20 @@ const user = {
       })
     },
 
+    // 从 session 刷新按钮权限（解决只刷新页面仍用旧 winBtnStrList 的问题）
+    RefreshUserBtn() {
+      return new Promise((resolve) => {
+        getAction('/user/getUserSession').then((res) => {
+          if (res && res.code === 200 && res.data && res.data.userBtn) {
+            Vue.ls.set('winBtnStrList', res.data.userBtn, 7 * 24 * 60 * 60 * 1000)
+          }
+          resolve(res)
+        }).catch(() => {
+          resolve(null)
+        })
+      })
+    },
+
     // 登出
     Logout({ commit, state }) {
       return new Promise((resolve) => {
@@ -117,6 +131,7 @@ const user = {
         Vue.ls.remove(UI_CACHE_DB_DICT_DATA)
         Vue.ls.remove(CACHE_INCLUDED_ROUTES)
         Vue.ls.remove(PERMISSION_LIST_CACHE)
+        Vue.ls.remove('winBtnStrList')
         logout().then(() => {
           resolve()
         }).catch(() => {
