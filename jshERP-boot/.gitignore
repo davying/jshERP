@@ -6,4 +6,7 @@ target
 .settings
 .vscode
 .bash_profilesource
-dist/jshERP-bin.zip
+dist/
+logs.home_IS_UNDEFINED/
+upload/
+样衣出库记录

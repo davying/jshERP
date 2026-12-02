@@ -68,11 +68,11 @@ spring:
 file:
   uploadType: 1
   #文件上传根目录
-  path: ./upload
+  path: ./target/upload
 #文件上传临时路径
 server:
   tomcat:
-    basedir: ./upload
+    basedir: ./target/upload
 
 #  datasource:
 #    dynamic:
